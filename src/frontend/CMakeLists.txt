@@ -34,8 +34,24 @@ endforeach()
 # further dependencies manually.
 # find_package(<dependency> REQUIRED)
 
-add_executable(poseFromVideoFeed_node src/poseFromVideoFeed_node.cpp)
-target_link_libraries(poseFromVideoFeed_node PUBLIC
+add_library(frontend_core STATIC
+  src/frontend.cpp
+)
+
+target_include_directories(frontend_core PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+)
+
+target_link_libraries(frontend_core PUBLIC
+  ${OpenCV_LIBS}
+)
+
+add_executable(poseFromVideoFeed_node
+  src/frontend_node.cpp
+)
+
+target_link_libraries(poseFromVideoFeed_node PRIVATE
+  frontend_core
   rclcpp::rclcpp
   std_msgs::std_msgs
   sensor_msgs::sensor_msgs
@@ -45,12 +61,7 @@ target_link_libraries(poseFromVideoFeed_node PUBLIC
   tf2_ros::tf2_ros
   cv_bridge::cv_bridge
   image_transport::image_transport
-  ${OpenCV_LIBS}
 )
-
-target_include_directories(poseFromVideoFeed_node PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
 
 install(TARGETS
   poseFromVideoFeed_node
