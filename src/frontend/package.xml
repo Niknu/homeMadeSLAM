@@ -18,7 +18,9 @@
   <depend>tf2_ros</depend>
   <depend>cv_bridge</depend>
   <depend>image_transport</depend>
+  <depend>image_geometry</depend>
   <depend>OpenCV</depend>
+  <depend>eigen</depend>
 
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>

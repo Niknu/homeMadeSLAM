@@ -7,13 +7,19 @@
 
 #include <algorithm>
 #include <cmath>
-#include <fstream>
 #include <random>
-#include <sstream>
 #include <stdexcept>
 #include <tuple>
 
-FrontendClass::FrontendClass() { loadCameraInsintric(); }
+namespace {
+
+// Keyframes in the bundle adjustment. The older ones are held and carry the
+// map's position and scale to the free ones.
+constexpr int kWindowFrames = 20;
+constexpr int kFreeFrames = 6;
+constexpr int kBaIterations = 10;
+
+} // namespace
 
 bool FrontendClass::isStandingStill(const std::vector<cv::Point2f> &p1,
                                     const std::vector<cv::Point2f> &p2) const {
@@ -31,32 +37,6 @@ bool FrontendClass::isStandingStill(const std::vector<cv::Point2f> &p1,
 
   std::nth_element(flow.begin(), flow.begin() + flow.size() / 2, flow.end());
   return flow[flow.size() / 2] < keyframeMinParallaxPx;
-}
-
-std::unordered_map<std::string, cv::Mat>
-FrontendClass::loadCalibKitti(const std::string &path) {
-  std::unordered_map<std::string, cv::Mat> m;
-  std::ifstream f(path);
-  for (std::string line; std::getline(f, line);) {
-    auto colon = line.find(':');
-    if (colon == std::string::npos)
-      continue;
-    std::istringstream iss(line.substr(colon + 1));
-    cv::Mat a(3, 4, CV_64F);
-    for (auto it = a.begin<double>(); it != a.end<double>(); ++it)
-      iss >> *it;
-    m[line.substr(0, colon)] = a;
-  }
-  return m;
-}
-
-void FrontendClass::loadCameraInsintric(std::string path) {
-  auto c = loadCalibKitti(path);
-
-  const cv::Mat &P2 = c.at("P2");
-
-  // Strip the 4th column -> 3x3 K
-  K = P2.colRange(0, 3).clone();
 }
 
 std::pair<std::vector<cv::KeyPoint>, cv::Mat>
@@ -205,7 +185,7 @@ bool FrontendClass::trackWithPnp(const std::vector<cv::DMatch> &matches,
   std::vector<const cv::DMatch *> used;
   for (const auto &m : matches) {
     if (const auto &X = prev.points[m.queryIdx]) {
-      object.push_back(*X);
+      object.push_back(X->X);
       image.emplace_back(cur.keypoints[m.trainIdx].pt);
       used.push_back(&m);
     }
@@ -282,7 +262,8 @@ FrontendClass::triangulateNew(const std::vector<cv::DMatch> &matches,
     // Every point is used for tracking: filtering on the (noisy) parallax
     // keeps mostly points whose depth came out too small, and the scale
     // then shrinks frame by frame.
-    cur.points[curIdx[i]] = cv::Point3d(Xw);
+    cur.points[curIdx[i]] = std::make_shared<MapPoint>(
+        MapPoint{cv::Point3d(Xw), {{frameId - 1, p0[i]}}});
 
     // Only well-conditioned points go to the published map; with a small
     // angle between the two rays the depth is mostly noise.
@@ -297,12 +278,26 @@ FrameResult FrontendClass::processFrame(const cv::Mat &imageCurrent) {
   TrackedFrame cur;
   std::tie(cur.keypoints, cur.descriptors) = getFeatures(imageCurrent);
   cur.points.resize(cur.keypoints.size());
+  cur.trackIds.resize(cur.keypoints.size());
+  for (auto &id : cur.trackIds)
+    id = nextTrackId++; // replaced below for matched keypoints
 
+  const auto tracksOf = [](const TrackedFrame &f) {
+    std::vector<std::pair<uint64_t, cv::Point2f>> tracks;
+    for (std::size_t i = 0; i < f.keypoints.size(); ++i)
+      tracks.emplace_back(f.trackIds[i], f.keypoints[i].pt);
+    return tracks;
+  };
+
+  FrameResult result;
   if (!initialized) {
     cur.T_cw = cv::Mat::eye(4, 4, CV_64F);
+    window.push_back({frameId++, cv::Matx44d(cur.T_cw), {}});
     prev = std::move(cur);
     initialized = true;
-    return {prev.T_cw.inv(), {}};
+    result.T_wc = prev.T_cw.inv();
+    result.tracks = tracksOf(prev);
+    return result;
   }
 
   const auto matches = getBestFeatureMatches(prev.descriptors, cur.descriptors);
@@ -310,19 +305,22 @@ FrameResult FrontendClass::processFrame(const cv::Mat &imageCurrent) {
   for (const auto &m : matches) {
     p1.push_back(prev.keypoints[m.queryIdx].pt);
     p2.push_back(cur.keypoints[m.trainIdx].pt);
+    cur.trackIds[m.trainIdx] = prev.trackIds[m.queryIdx];
   }
+  result.tracks = tracksOf(cur);
 
   if (isStandingStill(p1, p2)) {
     // Hold the pose and keep prev as keyframe, so parallax can build up
     nextStepLength.reset();
-    return {prev.T_cw.inv(), {}, true};
+    result.T_wc = prev.T_cw.inv();
+    result.standingStill = true;
+    return result;
   }
 
-  FrameResult result;
   if (trackWithPnp(matches, cur)) {
     result.trackedPoints = static_cast<int>(
         std::count_if(cur.points.begin(), cur.points.end(),
-                      [](const auto &p) { return p.has_value(); }));
+                      [](const auto &p) { return p != nullptr; }));
   } else {
     // (Re-)initialise from the essential matrix. The first step length sets
     // the map unit; after a tracking loss the last step length is reused so
@@ -342,6 +340,7 @@ FrameResult FrontendClass::processFrame(const cv::Mat &imageCurrent) {
   nextStepLength.reset();
 
   result.pointsWorld = triangulateNew(matches, cur);
+  refineWindow(cur);
   result.stepLength =
       cv::norm(cameraCentre(cur.T_cw) - cameraCentre(prev.T_cw));
   lastStepLength = result.stepLength;
@@ -349,6 +348,23 @@ FrameResult FrontendClass::processFrame(const cv::Mat &imageCurrent) {
 
   prev = std::move(cur);
   return result;
+}
+
+void FrontendClass::refineWindow(TrackedFrame &cur) {
+  for (std::size_t i = 0; i < cur.points.size(); ++i)
+    if (cur.points[i])
+      cur.points[i]->obs.push_back({frameId, cur.keypoints[i].pt});
+  window.push_back({frameId++, cv::Matx44d(cur.T_cw), cur.points});
+  if (window.size() > kWindowFrames)
+    window.pop_front();
+
+  // Until the window fills up, only the first pose is held.
+  const int n = static_cast<int>(window.size());
+  const int held = std::max(1, n - kFreeFrames);
+  localBundleAdjustment(window, held, cv::Matx33d(K), kBaIterations);
+
+  cur.T_cw = cv::Mat(window[n - 1].T_cw);
+  prev.T_cw = cv::Mat(window[n - 2].T_cw);
 }
 
 void FrontendClass::localMapping() {}

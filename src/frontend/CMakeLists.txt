@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 4.2)
 project(frontend)
 
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -23,6 +27,7 @@ set(ROS_PACKAGE_DEPENDENCIES
     tf2_ros
     cv_bridge
     image_transport
+    image_geometry
     OpenCV
 )
 
@@ -30,12 +35,15 @@ foreach(dep IN LISTS ROS_PACKAGE_DEPENDENCIES)
   find_package(${dep} REQUIRED)
 endforeach()
 
+find_package(Eigen3 REQUIRED)
+
 # uncomment the following section in order to fill in
 # further dependencies manually.
 # find_package(<dependency> REQUIRED)
 
 add_library(frontend_core STATIC
   src/frontend.cpp
+  src/local_ba.cpp
 )
 
 target_include_directories(frontend_core PUBLIC
@@ -44,6 +52,7 @@ target_include_directories(frontend_core PUBLIC
 
 target_link_libraries(frontend_core PUBLIC
   ${OpenCV_LIBS}
+  Eigen3::Eigen
 )
 
 add_executable(poseFromVideoFeed_node
@@ -61,6 +70,7 @@ target_link_libraries(poseFromVideoFeed_node PRIVATE
   tf2_ros::tf2_ros
   cv_bridge::cv_bridge
   image_transport::image_transport
+  image_geometry::image_geometry
 )
 
 install(TARGETS

@@ -4,6 +4,8 @@ services:
       context: .
       dockerfile: Dockerfile
     user: "1000:1000"
+    ports:
+      - "127.0.0.1:8765:8765"
     container_name: ros_container
     environment:
       HOME: /home/ubuntu

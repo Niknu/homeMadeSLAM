@@ -1,0 +1,227 @@
+{
+  "configById": {
+    "Image!cam": {
+      "imageMode": {
+        "imageTopic": "/camera/left/image_raw"
+      },
+      "foxglovePanelTitle": "Camera"
+    },
+    "3D!vio": {
+      "foxglovePanelTitle": "EKF (orange) vs ground truth (blue), metres",
+      "followMode": "follow-none",
+      "followTf": "odom",
+      "cameraState": {
+        "perspective": true,
+        "distance": 180,
+        "phi": 45,
+        "thetaOffset": 0,
+        "targetOffset": [
+          0,
+          70,
+          0
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "targetOrientation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "fovy": 45,
+        "near": 0.5,
+        "far": 5000
+      },
+      "layers": {
+        "grid": {
+          "layerId": "foxglove.Grid",
+          "instanceId": "grid",
+          "visible": true,
+          "size": 200,
+          "divisions": 20
+        }
+      },
+      "topics": {
+        "/vio_viewer/ekf_path": {
+          "visible": true,
+          "lineWidth": 0.6,
+          "gradient": [
+            "#f5774dff",
+            "#f5774dff"
+          ]
+        },
+        "/vio_viewer/ground_truth_path": {
+          "visible": true,
+          "lineWidth": 0.6,
+          "gradient": [
+            "#4e98e2ff",
+            "#4e98e2ff"
+          ]
+        },
+        "/imu_ekf/odom": {
+          "visible": false
+        },
+        "/ground_truth/odom": {
+          "visible": false
+        },
+        "/vslam/frontend/map": {
+          "visible": false
+        },
+        "/vslam/frontend/path": {
+          "visible": false
+        }
+      }
+    },
+    "3D!vo": {
+      "foxglovePanelTitle": "VO world: path and map, VO units",
+      "followMode": "follow-none",
+      "followTf": "world",
+      "cameraState": {
+        "perspective": true,
+        "distance": 140,
+        "phi": 45,
+        "thetaOffset": 0,
+        "targetOffset": [
+          50,
+          0,
+          0
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "targetOrientation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "fovy": 45,
+        "near": 0.5,
+        "far": 5000
+      },
+      "layers": {
+        "grid": {
+          "layerId": "foxglove.Grid",
+          "instanceId": "grid",
+          "visible": true,
+          "size": 200,
+          "divisions": 20
+        }
+      },
+      "topics": {
+        "/vslam/frontend/path": {
+          "visible": true,
+          "lineWidth": 0.6,
+          "gradient": [
+            "#ff0000ff",
+            "#ff0000ff"
+          ]
+        },
+        "/vslam/frontend/map": {
+          "visible": true,
+          "colorField": "z",
+          "colorMode": "colormap",
+          "colorMap": "turbo",
+          "pointSize": 2
+        },
+        "/vio_viewer/ekf_path": {
+          "visible": false
+        },
+        "/vio_viewer/ground_truth_path": {
+          "visible": false
+        }
+      }
+    },
+    "Plot!speed": {
+      "paths": [
+        {
+          "value": "/imu_ekf/odom.twist.twist.linear.x",
+          "enabled": true,
+          "color": "#f5774d",
+          "label": "EKF",
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/ground_truth/odom.twist.twist.linear.x",
+          "enabled": true,
+          "color": "#4e98e2",
+          "label": "ground truth",
+          "timestampMethod": "receiveTime"
+        }
+      ],
+      "showLegend": true,
+      "foxglovePanelTitle": "Forward speed [m/s]",
+      "showXAxisLabels": true,
+      "timeRange": "all",
+      "xAxisVal": "timestamp"
+    },
+    "Plot!err": {
+      "paths": [
+        {
+          "value": "/vio_viewer/ape.data",
+          "enabled": true,
+          "color": "#f7df71",
+          "label": "APE",
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/vio_viewer/ape_rmse.data",
+          "enabled": true,
+          "color": "#f5774d",
+          "label": "APE RMSE",
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/vio_viewer/rpe.data",
+          "enabled": true,
+          "color": "#4e98e2",
+          "label": "RPE (1 s)",
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/vio_viewer/rpe_rmse.data",
+          "enabled": true,
+          "color": "#9b6bd6",
+          "label": "RPE RMSE",
+          "timestampMethod": "receiveTime"
+        }
+      ],
+      "showLegend": true,
+      "foxglovePanelTitle": "Translation error [m]",
+      "showXAxisLabels": true,
+      "timeRange": "all",
+      "xAxisVal": "timestamp"
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": {
+    "speed": 1
+  },
+  "layout": {
+    "direction": "row",
+    "splitPercentage": 60,
+    "first": {
+      "direction": "column",
+      "splitPercentage": 30,
+      "first": "Image!cam",
+      "second": {
+        "direction": "row",
+        "splitPercentage": 55,
+        "first": "3D!vio",
+        "second": "3D!vo"
+      }
+    },
+    "second": {
+      "direction": "column",
+      "splitPercentage": 34,
+      "first": "Plot!speed",
+      "second": "Plot!err"
+    }
+  }
+}

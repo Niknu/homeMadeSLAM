@@ -55,21 +55,23 @@ FrontendNode::FrontendNode() : Node("slam_frontend") {
   pathPub_ = create_publisher<nav_msgs::msg::Path>("/vslam/frontend/path", 10);
   mapPub_ =
       create_publisher<sensor_msgs::msg::PointCloud2>("/vslam/frontend/map", 1);
+  tracksPub_ = create_publisher<sensor_msgs::msg::PointCloud2>(
+      "/vslam/frontend/tracks", 10);
   tfBroadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
 
   cameraInfoSub_ = create_subscription<sensor_msgs::msg::CameraInfo>(
       cameraInfoTopic, 10,
       [this](sensor_msgs::msg::CameraInfo::ConstSharedPtr msg) {
-        if (haveCameraInfo_)
+        if (camera_.initialized())
           return;
-        cv::Mat K(3, 3, CV_64F);
-        for (int i = 0; i < 9; ++i)
-          K.at<double>(i / 3, i % 3) = msg->k[i];
+        camera_.fromCameraInfo(msg);
+        // Images are rectified to P, so P holds their intrinsics.
+        const cv::Mat K(camera_.projectionMatrix().get_minor<3, 3>(0, 0));
         front_.setK(K);
-        haveCameraInfo_ = true;
-        RCLCPP_INFO_STREAM(get_logger(), "Camera intrinsics from "
-                                         "camera_info:\n"
-                                             << K);
+        RCLCPP_INFO_STREAM(get_logger(), "Camera intrinsics from camera_info:\n"
+                                             << K << "\nDistortion "
+                                             << msg->distortion_model << " "
+                                             << cv::Mat(msg->d).t());
       });
 
   // Ground truth positions, keyed by stamp, so each processed image can look
@@ -92,11 +94,17 @@ FrontendNode::FrontendNode() : Node("slam_frontend") {
 }
 
 void FrontendNode::onImage(const sensor_msgs::msg::Image::ConstSharedPtr &msg) {
+  if (!camera_.initialized()) {
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
+                         "Image skipped: no camera_info yet");
+    return;
+  }
   cv::Mat img;
   try {
-    img = cv_bridge::toCvShare(msg, "bgr8")->image.clone();
-  } catch (const cv_bridge::Exception &e) {
-    RCLCPP_WARN(get_logger(), "cv_bridge: %s", e.what());
+    // Copies the image as it is when there is no distortion.
+    camera_.rectifyImage(cv_bridge::toCvShare(msg, "bgr8")->image, img);
+  } catch (const std::exception &e) { // cv_bridge, or rectifying failed
+    RCLCPP_WARN(get_logger(), "Image skipped: %s", e.what());
     return;
   }
 
@@ -134,6 +142,7 @@ void FrontendNode::onImage(const sensor_msgs::msg::Image::ConstSharedPtr &msg) {
                  result.pointsWorld.size());
 
   const auto &stamp = msg->header.stamp;
+  publishTracks(result.tracks, msg->header);
   publishPose(cv::Matx44d(result.T_wc), stamp);
   addToMap(result.pointsWorld);
 
@@ -175,6 +184,30 @@ void FrontendNode::publishPose(const cv::Matx44d &T_wc,
   tf.transform.translation.z = pose.pose.position.z;
   tf.transform.rotation = pose.pose.orientation;
   tfBroadcaster_->sendTransform(tf);
+}
+
+// Undistorted normalised coordinates, for the MSCKF.
+void FrontendNode::publishTracks(
+    const std::vector<std::pair<uint64_t, cv::Point2f>> &tracks,
+    const std_msgs::msg::Header &header) {
+  sensor_msgs::msg::PointCloud2 cloud;
+  cloud.header = header;
+  sensor_msgs::PointCloud2Modifier modifier(cloud);
+  modifier.setPointCloud2Fields(3, "x", 1, sensor_msgs::msg::PointField::FLOAT32,
+                                "y", 1, sensor_msgs::msg::PointField::FLOAT32,
+                                "id", 1, sensor_msgs::msg::PointField::UINT32);
+  modifier.resize(tracks.size());
+
+  sensor_msgs::PointCloud2Iterator<float> x(cloud, "x"), y(cloud, "y");
+  sensor_msgs::PointCloud2Iterator<uint32_t> id(cloud, "id");
+  for (const auto &[trackId, px] : tracks) {
+    const cv::Point3d ray = camera_.projectPixelTo3dRay(px);
+    *x = static_cast<float>(ray.x / ray.z);
+    *y = static_cast<float>(ray.y / ray.z);
+    *id = static_cast<uint32_t>(trackId);
+    ++x, ++y, ++id;
+  }
+  tracksPub_->publish(cloud);
 }
 
 void FrontendNode::addToMap(const std::vector<cv::Point3f> &pointsWorld) {

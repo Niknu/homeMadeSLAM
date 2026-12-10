@@ -1,10 +1,11 @@
 #pragma once
 
+#include "frontend/local_ba.hpp"
+
 #include <opencv2/core.hpp>
 
+#include <cstdint>
 #include <optional>
-#include <string>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -17,6 +18,9 @@ struct FrameResult {
   bool scaleReset{false};    // tracking lost, scale re-guessed from last step
   double stepLength{0.0};    // camera motion since the previous keyframe
   int trackedPoints{0};      // PnP inliers (0 if the essential matrix was used)
+  // Every keypoint of this frame with its track id; a matched keypoint
+  // continues the track of its match in the last keyframe.
+  std::vector<std::pair<uint64_t, cv::Point2f>> tracks;
 };
 
 // A processed frame. points[i] is the world point seen by keypoints[i], if
@@ -24,14 +28,14 @@ struct FrameResult {
 struct TrackedFrame {
   std::vector<cv::KeyPoint> keypoints;
   cv::Mat descriptors;
-  std::vector<std::optional<cv::Point3d>> points;
+  std::vector<std::shared_ptr<MapPoint>> points;
+  std::vector<uint64_t> trackIds; // per keypoint
   cv::Mat T_cw; // world -> camera
 };
 
 class FrontendClass {
 public:
-  FrontendClass();
-
+  // Must be called before the first frame.
   void setK(const cv::Mat &newK) { K = newK.clone(); }
   // Length of the first step; it defines the unit of the whole map.
   void setTranslationScale(double s) { translationScale = s; }
@@ -58,13 +62,6 @@ public:
   // the median flow is too small to triangulate from.
   bool isStandingStill(const std::vector<cv::Point2f> &p1,
                        const std::vector<cv::Point2f> &p2) const;
-
-  static std::unordered_map<std::string, cv::Mat>
-  loadCalibKitti(const std::string &path);
-
-  void loadCameraInsintric(std::string path =
-                               "/workspace/src/KITTI_data/data_odometry_calib/"
-                               "dataset/sequences/00/calib.txt");
 
   std::pair<std::vector<cv::KeyPoint>, cv::Mat> getFeatures(cv::Mat img);
 
@@ -108,7 +105,13 @@ public:
   void keyframeSelection();
 
 private:
-  TrackedFrame prev{}; // last keyframe
+  // Adds the frame to the window and refines the window's poses and points.
+  void refineWindow(TrackedFrame &cur);
+
+  TrackedFrame prev{};              // last keyframe
+  std::deque<WindowFrame> window{}; // last keyframes, oldest first
+  int frameId{0};                   // id of the keyframe being processed
+  uint64_t nextTrackId{0};
   cv::Mat K{};
   double translationScale{1.0};
   std::optional<double> nextStepLength{};

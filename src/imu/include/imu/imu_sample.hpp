@@ -5,6 +5,11 @@
 #include <cstdint>
 
 constexpr int64_t kNsPerSec = 1'000'000'000;
+constexpr double kGravity = 9.81; // m/s^2
+
+inline double nsToSec(int64_t ns) {
+  return static_cast<double>(ns) / static_cast<double>(kNsPerSec);
+}
 
 struct ImuSample {
   int64_t stampNs;      // ns, one clock per stream
