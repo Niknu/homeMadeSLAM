@@ -1,4 +1,5 @@
-#include "imu/kitti_raw.hpp"
+#include "frontend/imu_sample.hpp"
+#include "frontend/nav_state.hpp"
 
 #include <cv_bridge/cv_bridge.hpp>
 #include <nav_msgs/msg/odometry.hpp>
@@ -28,6 +29,9 @@ constexpr const char *kWorldFrame = "odom_ned";
 constexpr const char *kGtFrame = "euroc_ned";
 constexpr const char *kImuFrame = "imu_link";
 constexpr const char *kCameraFrame = "cam0";
+
+// ENU <-> NED; its own inverse.
+const Eigen::Matrix3d kNedFromEnu{{0, 1, 0}, {1, 0, 0}, {0, 0, -1}};
 
 // The ground-truth world is z up; turned about x it is z down, as the EKF's.
 const Eigen::Matrix3d kZDownFromZUp = Eigen::Vector3d(1, -1, -1).asDiagonal();

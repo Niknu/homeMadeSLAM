@@ -13,9 +13,9 @@
 
 FrontendNode::FrontendNode() : Node("slam_frontend") {
   const auto imageTopic = declare_parameter<std::string>(
-      "image_topic", "/kitti/camera/left/image_raw");
+      "image_topic", "/camera/left/image_raw");
   const auto cameraInfoTopic = declare_parameter<std::string>(
-      "camera_info_topic", "/kitti/camera/left/camera_info");
+      "camera_info_topic", "/camera/left/camera_info");
   worldFrame_ = declare_parameter<std::string>("world_frame", "world");
   cameraFrame_ =
       declare_parameter<std::string>("camera_frame", "camera_optical_frame");
@@ -31,7 +31,7 @@ FrontendNode::FrontendNode() : Node("slam_frontend") {
       declare_parameter<double>("min_parallax_deg", 1.0));
   alignWorldWithRos_ = declare_parameter<bool>("align_world_with_ros", true);
   const auto gtTopic = declare_parameter<std::string>(
-      "ground_truth_topic", "/kitti/ground_truth/pose_world");
+      "ground_truth_topic", "/ground_truth/pose");
   useGtScale_ = declare_parameter<bool>("use_gt_scale", false);
   mapPointStride_ =
       std::max<int64_t>(1, declare_parameter<int64_t>("map_point_stride", 2));

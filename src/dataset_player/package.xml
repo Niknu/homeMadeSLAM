@@ -1,15 +1,15 @@
 <?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
-  <name>kitti_player</name>
+  <name>dataset_player</name>
   <version>0.0.0</version>
-  <description>Plays a KITTI raw drive or EuRoC MAV sequence (images, IMU, ground truth) for the VIO pipeline</description>
+  <description>Plays an EuRoC MAV sequence (images, IMU, ground truth) for the VIO pipeline</description>
   <maintainer email="ubuntu@todo.todo">ubuntu</maintainer>
   <license>TODO: License declaration</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
-  <depend>imu</depend>
+  <depend>frontend</depend>
   <depend>rclcpp</depend>
   <depend>geometry_msgs</depend>
   <depend>nav_msgs</depend>
@@ -21,7 +21,6 @@
   <depend>OpenCV</depend>
   <depend>yaml-cpp</depend>
 
-  <exec_depend>frontend</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>foxglove_bridge</exec_depend>

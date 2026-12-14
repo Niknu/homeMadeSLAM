@@ -25,16 +25,19 @@ set(ROS_PACKAGE_DEPENDENCIES
     nav_msgs
     tf2
     tf2_ros
+    tf2_eigen
     cv_bridge
     image_transport
     image_geometry
     OpenCV
+    yaml-cpp
 )
 
 foreach(dep IN LISTS ROS_PACKAGE_DEPENDENCIES)
   find_package(${dep} REQUIRED)
 endforeach()
 
+find_package(eigen3_cmake_module REQUIRED)
 find_package(Eigen3 REQUIRED)
 
 # uncomment the following section in order to fill in
@@ -73,8 +76,39 @@ target_link_libraries(poseFromVideoFeed_node PRIVATE
   image_geometry::image_geometry
 )
 
+# IMU sample and state types, also used by the dataset players.
+add_library(imu_types INTERFACE)
+target_include_directories(imu_types INTERFACE
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>
+)
+target_link_libraries(imu_types INTERFACE Eigen3::Eigen)
+
+install(DIRECTORY include/ DESTINATION include)
+install(TARGETS imu_types EXPORT export_frontend)
+ament_export_targets(export_frontend)
+ament_export_dependencies(eigen3_cmake_module Eigen3)
+
+# MSCKF on IMU and the tracks above; the library stays ROS- and OpenCV-free.
+add_library(imu_ekf STATIC src/imu_ekf.cpp)
+target_link_libraries(imu_ekf PUBLIC imu_types)
+
+add_executable(imu_ekf_node src/imu_ekf_node.cpp)
+target_link_libraries(imu_ekf_node PRIVATE
+  imu_ekf
+  rclcpp::rclcpp
+  ${geometry_msgs_TARGETS}
+  ${nav_msgs_TARGETS}
+  ${sensor_msgs_TARGETS}
+  ${std_msgs_TARGETS}
+  tf2_eigen::tf2_eigen
+  tf2_ros::tf2_ros
+  yaml-cpp::yaml-cpp
+)
+
 install(TARGETS
   poseFromVideoFeed_node
+  imu_ekf_node
   DESTINATION lib/${PROJECT_NAME})
 
 install(DIRECTORY
@@ -91,6 +125,10 @@ if(BUILD_TESTING)
   # a copyright and license is added to all source files
   set(ament_cmake_cpplint_FOUND TRUE)
   ament_lint_auto_find_test_dependencies()
+
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_imu_ekf test/test_imu_ekf.cpp)
+  target_link_libraries(test_imu_ekf imu_ekf)
 endif()
 
 ament_package()

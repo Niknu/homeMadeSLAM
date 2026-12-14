@@ -1,6 +1,7 @@
 #pragma once
 
-#include "imu/imu_sample.hpp"
+#include "frontend/imu_sample.hpp"
+#include "frontend/nav_state.hpp"
 
 #include <Eigen/Geometry>
 
@@ -23,18 +24,6 @@ struct MsckfConfig {
   double sigma;           // feature noise, normalised image coordinates
   std::size_t maxClones;  // sliding window of camera poses
   double chi2Multiplier;  // on the 95% chi-squared gate
-};
-
-struct NavState {
-  int64_t stampNs = 0;
-  // World frame NED, body frame FRD.
-  Eigen::Vector3d p = Eigen::Vector3d::Zero();
-  Eigen::Vector3d v = Eigen::Vector3d::Zero();
-  Eigen::Quaterniond q_wb = Eigen::Quaterniond::Identity();
-  Eigen::Vector3d ba = Eigen::Vector3d::Zero();
-  Eigen::Vector3d bg = Eigen::Vector3d::Zero();
-
-  Eigen::Isometry3d pose() const { return Eigen::Translation3d(p) * q_wb; }
 };
 
 // A feature in one image, undistorted, normalised coordinates (x/z, y/z).

@@ -1,5 +1,4 @@
-#include "imu/imu_ekf.hpp"
-#include "imu/kitti_raw.hpp"
+#include "frontend/imu_ekf.hpp"
 
 #include <Eigen/Eigenvalues>
 #include <gtest/gtest.h>
@@ -18,20 +17,8 @@ constexpr double kDtSec = static_cast<double>(kDtNs) / kNsPerSec;
 constexpr int kImuPerFrame = 10; // images at 10 Hz
 constexpr double kTol = 1e-9;
 
-// KITTI 2011_09_26_drive_0001, not in git.
-constexpr std::size_t kKittiSamples = 1166;
-constexpr double kKittiDtTol = 1e-4;
-constexpr double kKittiGravityTol = 0.5; // m/s^2, car accelerates a little
-
-// First row of oxts/data/0000000000.txt, KITTI FLU axes.
-const Eigen::Vector3d kAcc0Flu{-0.46226638089958, 0.10067496036089,
-                               9.9857157556037};
-const Eigen::Vector3d kGyro0Flu{0.020750132629496, -0.00022189283850114,
-                                -0.012884450415945};
-const Eigen::Vector3d kFlipYz{1, -1, -1};
-
 // Optical camera (z forward, x right, y down) about 1 m ahead of and above
-// the FRD body, as on KITTI.
+// the FRD body.
 const Eigen::Isometry3d kTbc = [] {
   Eigen::Isometry3d T = Eigen::Isometry3d::Identity();
   T.linear() << 0, 0, 1, //
@@ -74,43 +61,6 @@ Sim simulate(const NavState &x0, double seconds, double varyingAcc = 0.0) {
 
 } // namespace
 
-TEST(KittiRaw, LoadsDrive0001) {
-  if (!std::filesystem::exists(KITTI_OXTS_DIR))
-    GTEST_SKIP() << "no KITTI data at " << KITTI_OXTS_DIR;
-  const auto rows = loadKittiOxts(KITTI_OXTS_DIR);
-  ASSERT_EQ(rows.size(), kKittiSamples);
-  const ImuSample s0 = kittiImu(rows[0]);
-  EXPECT_EQ(s0.acc, kAcc0Flu.cwiseProduct(kFlipYz));
-  EXPECT_EQ(s0.gyro, kGyro0Flu.cwiseProduct(kFlipYz));
-  for (std::size_t i = 1; i < rows.size(); ++i)
-    ASSERT_GT(rows[i].stampNs, rows[i - 1].stampNs);
-  const double meanDt =
-      static_cast<double>(rows.back().stampNs - rows.front().stampNs) /
-      kNsPerSec / static_cast<double>(rows.size() - 1);
-  EXPECT_NEAR(meanDt, kDtSec, kKittiDtTol);
-}
-
-TEST(KittiRaw, GravityConsistentWithNed) {
-  if (!std::filesystem::exists(KITTI_OXTS_DIR))
-    GTEST_SKIP() << "no KITTI data at " << KITTI_OXTS_DIR;
-  const auto rows = loadKittiOxts(KITTI_OXTS_DIR);
-  const NavState x = kittiNavState(rows[0], rows[0]);
-  EXPECT_LT(x.p.norm(), kTol);
-  const Eigen::Vector3d expected = x.q_wb.inverse() * -kGravityDown;
-  EXPECT_LT((kittiImu(rows[0]).acc - expected).norm(), kKittiGravityTol);
-}
-
-TEST(KittiRaw, Cam0InImu) {
-  if (!std::filesystem::exists(KITTI_CALIB_DIR))
-    GTEST_SKIP() << "no KITTI calibration at " << KITTI_CALIB_DIR;
-  const Eigen::Isometry3d T = kittiCam0InImu(KITTI_CALIB_DIR);
-  EXPECT_GT(T.translation().x(), 0.5); // ahead
-  EXPECT_LT(T.translation().z(), 0.0); // above (FRD z down)
-  const double cosOpticalToForward =
-      (T.linear() * Eigen::Vector3d::UnitZ()).dot(Eigen::Vector3d::UnitX());
-  EXPECT_GT(cosOpticalToForward, 0.99);
-}
-
 TEST(ImuEkf, StationaryStaysPut) {
   constexpr int kSteps = 100;
   constexpr double kP0 = 1e-6;
@@ -132,24 +82,6 @@ TEST(ImuEkf, IntegratesYawRate) {
   const Eigen::Vector3d fwd = ekf.state().q_wb * Eigen::Vector3d::UnitX();
   EXPECT_NEAR(std::atan2(fwd.y(), fwd.x()), kYawRate * kSteps * kDtSec, kTol);
 }
-
-TEST(ImuEkf, KittiSmoke) {
-  if (!std::filesystem::exists(KITTI_OXTS_DIR))
-    GTEST_SKIP() << "no KITTI data at " << KITTI_OXTS_DIR;
-  constexpr double kP0 = 1e-4;
-  const auto rows = loadKittiOxts(KITTI_OXTS_DIR);
-  ImuEkf ekf(kNoise, kConfig, kittiNavState(rows[0], rows[0]),
-             ImuEkf::ImuCov::Identity() * kP0);
-  for (const auto &row : rows)
-    ekf.predict(kittiImu(row));
-
-  EXPECT_TRUE(ekf.state().p.allFinite());
-  EXPECT_TRUE(ekf.state().v.allFinite());
-  const auto &P = ekf.covariance();
-  EXPECT_TRUE(P.isApprox(P.transpose()));
-  EXPECT_EQ(Eigen::LLT<Eigen::MatrixXd>(P).info(), Eigen::Success);
-}
-
 
 // Landmarks in front of the camera, each tracked for a few images with 1 px
 // noise. The IMU has biases the filter does not know.

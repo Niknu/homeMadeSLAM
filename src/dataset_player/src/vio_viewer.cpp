@@ -1,4 +1,4 @@
-#include "imu/imu_sample.hpp"
+#include "frontend/imu_sample.hpp"
 
 #include <nav_msgs/msg/odometry.hpp>
 #include <nav_msgs/msg/path.hpp>

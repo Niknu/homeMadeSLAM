@@ -1,4 +1,4 @@
-#include "imu/imu_ekf.hpp"
+#include "frontend/imu_ekf.hpp"
 
 #include <nav_msgs/msg/odometry.hpp>
 #include <rclcpp/rclcpp.hpp>

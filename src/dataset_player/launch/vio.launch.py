@@ -8,7 +8,6 @@ from launch.conditions import IfCondition
 from launch.launch_description_sources import AnyLaunchDescriptionSource
 from launch.substitutions import (
     AndSubstitution,
-    EqualsSubstitution,
     IfElseSubstitution,
     LaunchConfiguration,
     PathJoinSubstitution,
@@ -20,7 +19,6 @@ from launch_ros.substitutions import FindPackageShare
 
 def generate_launch_description():
     if_foxglove = IfCondition(LaunchConfiguration("foxglove"))
-    is_euroc = EqualsSubstitution(LaunchConfiguration("dataset"), "euroc")
 
     foxglove_bridge = IncludeLaunchDescription(
         AnyLaunchDescriptionSource(
@@ -56,10 +54,8 @@ def generate_launch_description():
     )
 
     player = Node(
-        package="kitti_player",
-        executable=IfElseSubstitution(
-            is_euroc, if_value="euroc_player", else_value="kitti_raw_player"
-        ),
+        package="dataset_player",
+        executable="euroc_player",
         output="screen",
         parameters=[
             Parameter(
@@ -71,26 +67,12 @@ def generate_launch_description():
                 "start_delay_s", LaunchConfiguration("start_delay"), value_type=float
             ),
             # MH_02_easy: hand-held until 25 s, on the ground until 38 s.
-            Parameter(
-                "skip_s",
-                IfElseSubstitution(
-                    is_euroc,
-                    if_value="35.0",
-                    else_value="0.0",
-                ),
-                value_type=float,
-            ),
+            Parameter("skip_s", 35.0),
         ],
     )
 
     return LaunchDescription(
         [
-            DeclareLaunchArgument(
-                "dataset",
-                default_value="euroc",
-                choices=["kitti", "euroc"],
-                description="kitti: KITTI raw drive 0001, euroc: EuRoC MH_02_easy",
-            ),
             DeclareLaunchArgument(
                 "playback_rate",
                 default_value="1.0",
@@ -124,32 +106,20 @@ def generate_launch_description():
                 executable="poseFromVideoFeed_node",
                 name="slam_frontend",
                 output="screen",
-                parameters=[
-                    {
-                        "image_topic": "/camera/left/image_raw",
-                        "camera_info_topic": "/camera/left/camera_info",
-                    }
-                ],
             ),
             Node(
-                package="imu",
+                package="frontend",
                 executable="imu_ekf_node",
                 name="imu_ekf",
                 output="screen",
                 parameters=[
-                    Parameter(
-                        "imu_calib_file",
-                        IfElseSubstitution(
-                            is_euroc,
-                            if_value="/workspace/machine_hall/MH_02_easy/mav0/imu0/sensor.yaml",
-                            else_value="",
-                        ),
-                        value_type=str,
-                    )
+                    {
+                        "imu_calib_file": "/workspace/machine_hall/MH_02_easy/mav0/imu0/sensor.yaml"
+                    }
                 ],
             ),
             Node(
-                package="kitti_player",
+                package="dataset_player",
                 executable="vio_viewer",
                 name="vio_viewer",
                 output="screen",

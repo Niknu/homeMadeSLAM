@@ -1,5 +1,5 @@
-#include "imu/imu_ekf.hpp"
-#include "imu/so3.hpp"
+#include "frontend/imu_ekf.hpp"
+#include "frontend/so3.hpp"
 
 #include <algorithm>
 #include <cmath>
